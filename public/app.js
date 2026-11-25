@@ -326,8 +326,21 @@ async function loadStorage() {
         `${percentage}%`;
     }
 
-    $("#storageStatus").textContent =
-      "● Informasi penyimpanan berhasil dimuat";
+    if (data.connected) {
+      $("#storageStatus").textContent =
+        "● Google Drive terhubung";
+    } else if (data.reconnectRequired) {
+      $("#storageStatus").textContent =
+        "● Google Drive perlu dihubungkan ulang";
+
+      if (currentUser?.role === "admin") {
+        $("#connectDrive").hidden = false;
+        $("#connectDrive").textContent = "Hubungkan ulang Drive";
+      }
+    } else {
+      $("#storageStatus").textContent =
+        "● Google Drive belum terhubung";
+    }
 
     renderFolders(data.folders || []);
 
@@ -395,9 +408,15 @@ function renderFolders(folders) {
   `).join("");
 
   document.querySelectorAll(".folder-card").forEach(card => {
-    card.addEventListener("click", () => {
-      const category = card.dataset.folder;
+    card.setAttribute("role", "button");
+    card.setAttribute(
+      "aria-label",
+      `Tampilkan file kategori ${card.dataset.folder}`
+    );
+    card.tabIndex = 0;
 
+    const openFolder = () => {
+      const category = card.dataset.folder;
       $("#categoryFilter").value = category;
       loadFiles();
 
@@ -405,6 +424,14 @@ function renderFolders(folders) {
         behavior: "smooth",
         block: "start"
       });
+    };
+
+    card.addEventListener("click", openFolder);
+    card.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openFolder();
+      }
     });
   });
 }
