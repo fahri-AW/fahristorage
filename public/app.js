@@ -95,6 +95,65 @@ function escapeHTML(value) {
 }
 
 // =========================
+// THEME
+// =========================
+
+function applyTheme(theme) {
+  const selectedTheme = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = selectedTheme;
+
+  const button = $("#themeToggle");
+  if (!button) return;
+
+  const isDark = selectedTheme === "dark";
+  button.textContent = isDark ? "☀" : "☾";
+  button.setAttribute(
+    "aria-label",
+    isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"
+  );
+  button.setAttribute("aria-pressed", String(isDark));
+  button.title = isDark ? "Gunakan tema terang" : "Gunakan tema gelap";
+}
+
+function initTheme() {
+  let savedTheme = null;
+
+  try {
+    savedTheme = localStorage.getItem("drivespace-theme");
+  } catch (error) {
+    console.warn("Preferensi tema tidak dapat dibaca:", error);
+  }
+
+  const systemPrefersDark = Boolean(
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches
+  );
+
+  const initialTheme =
+    savedTheme === "light" || savedTheme === "dark"
+      ? savedTheme
+      : systemPrefersDark
+        ? "dark"
+        : "light";
+
+  applyTheme(initialTheme);
+
+  $("#themeToggle")?.addEventListener("click", () => {
+    const nextTheme =
+      document.documentElement.dataset.theme === "dark"
+        ? "light"
+        : "dark";
+
+    applyTheme(nextTheme);
+
+    try {
+      localStorage.setItem("drivespace-theme", nextTheme);
+    } catch (error) {
+      console.warn("Preferensi tema tidak dapat disimpan:", error);
+    }
+  });
+}
+
+// =========================
 // NOTIFIKASI
 // =========================
 
@@ -1051,4 +1110,5 @@ if (refreshStorageButton) {
 // JALANKAN APLIKASI
 // =========================
 
+initTheme();
 init();
