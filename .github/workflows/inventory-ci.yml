@@ -1,0 +1,26 @@
+name: Inventory CI
+on:
+  push:
+    paths: ["inventory/**"]
+  pull_request:
+    paths: ["inventory/**"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        working-directory: inventory
+        run: npm install
+      - name: Generate Prisma client
+        working-directory: inventory
+        run: npm run db:generate
+      - name: Type check
+        working-directory: inventory
+        run: npm run typecheck
+      - name: Production build
+        working-directory: inventory
+        run: npm run build
