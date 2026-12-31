@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  WAREHOUSE_MANAGER
+  WAREHOUSE_STAFF
+  AUDITOR
+}
+
+enum MovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  TRANSFER_IN
+  TRANSFER_OUT
+  RETURN_IN
+  RETURN_OUT
+}
+
+enum ReferenceStatus {
+  DRAFT
+  ORDERED
+  PARTIAL_RECEIVED
+  COMPLETED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(WAREHOUSE_STAFF)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  movements    StockMovement[]
+  auditLogs    AuditLog[]
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  deletedAt DateTime?
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+model Unit {
+  id       String    @id @default(cuid())
+  code     String    @unique
+  name     String
+  products Product[]
+}
+
+model Warehouse {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  address   String?
+  deletedAt DateTime?
+  stocks    Stock[]
+  createdAt DateTime  @default(now())
+}
+
+model Supplier {
+  id        String    @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  address   String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Product {
+  id           String    @id @default(cuid())
+  sku          String    @unique
+  barcode      String?   @unique
+  name         String
+  description  String?
+  imageUrl     String?
+  categoryId   String
+  unitId       String
+  buyPrice     Decimal   @db.Decimal(18, 2)
+  sellPrice    Decimal   @db.Decimal(18, 2)
+  reorderPoint Int       @default(0)
+  active       Boolean   @default(true)
+  deletedAt    DateTime?
+  category     Category  @relation(fields: [categoryId], references: [id])
+  unit         Unit      @relation(fields: [unitId], references: [id])
+  stocks       Stock[]
+  batches      Batch[]
+  movements    StockMovement[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  @@index([categoryId, active])
+  @@index([deletedAt])
+}
+
+model Stock {
+  id          String    @id @default(cuid())
+  productId   String
+  warehouseId String
+  quantity    Int       @default(0)
+  product     Product   @relation(fields: [productId], references: [id])
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
+  updatedAt   DateTime  @updatedAt
+  @@unique([productId, warehouseId])
+  @@index([warehouseId])
+}
+
+model Batch {
+  id         String    @id @default(cuid())
+  productId  String
+  batchCode  String
+  quantity   Int
+  expiresAt  DateTime?
+  product    Product   @relation(fields: [productId], references: [id])
+  createdAt  DateTime  @default(now())
+  @@unique([productId, batchCode])
+  @@index([expiresAt])
+}
+
+model StockMovement {
+  id          String       @id @default(cuid())
+  reference   String       @unique
+  type        MovementType
+  productId   String
+  warehouseId String
+  quantity    Int
+  unitCost    Decimal?     @db.Decimal(18, 2)
+  note        String?
+  userId      String
+  createdAt   DateTime     @default(now())
+  product     Product      @relation(fields: [productId], references: [id])
+  user        User         @relation(fields: [userId], references: [id])
+  @@index([productId, warehouseId, createdAt])
+  @@index([createdAt])
+}
+
+model PurchaseOrder {
+  id          String          @id @default(cuid())
+  number      String          @unique
+  supplierId  String
+  status      ReferenceStatus @default(DRAFT)
+  note        String?
+  createdAt   DateTime        @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String
+  action     String
+  entity     String
+  entityId   String
+  beforeData Json?
+  afterData  Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  @@index([entity, entityId, createdAt])
+  @@index([createdAt])
+}
