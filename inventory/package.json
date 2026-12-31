@@ -2,7 +2,9 @@
   "name": "inventory-management-system",
   "private": true,
   "version": "1.0.0",
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "dev": "concurrently \"npm run dev -w @inventory/api\" \"npm run dev -w @inventory/web\"",
     "build": "npm run build -w @inventory/api && npm run build -w @inventory/web",
