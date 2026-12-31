@@ -111,6 +111,60 @@ router.get("/movements", async (req, res) => {
   res.json(movements);
 });
 
+
+router.get("/reports/stock-card/:productId", async (req, res) => {
+  const from = req.query.from ? new Date(String(req.query.from)) : new Date(0);
+  const to = req.query.to ? new Date(String(req.query.to)) : new Date();
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to)
+    return res.status(400).json({ error: "Rentang tanggal tidak valid." });
+  const warehouseId = req.query.warehouseId ? String(req.query.warehouseId) : undefined;
+  const product = await prisma.product.findFirst({ where: { id: req.params.productId, deletedAt: null } });
+  if (!product) return res.status(404).json({ error: "Produk tidak ditemukan." });
+  const where = { productId: product.id, createdAt: { lte: to }, ...(warehouseId ? { warehouseId } : {}) };
+  const opening = await prisma.stockMovement.aggregate({ where: { ...where, createdAt: { lt: from } }, _sum: { quantity: true } });
+  const openingRows = await prisma.stockMovement.findMany({ where: { ...where, createdAt: { lt: from } }, select: { type: true, quantity: true } });
+  const openingBalance = openingRows.reduce((sum, row) => sum + (["IN","RETURN_IN","TRANSFER_IN"].includes(row.type) ? row.quantity : -row.quantity), 0);
+  const rows = await prisma.stockMovement.findMany({ where: { ...where, createdAt: { gte: from } }, include: { user: { select: { name: true } } }, orderBy: { createdAt: "asc" } });
+  let balance = openingBalance;
+  const movements = rows.map(row => {
+    const incoming = ["IN","RETURN_IN","TRANSFER_IN"].includes(row.type) ? row.quantity : 0;
+    const outgoing = ["OUT","RETURN_OUT","TRANSFER_OUT"].includes(row.type) ? row.quantity : 0;
+    balance += incoming - outgoing;
+    return { ...row, incoming, outgoing, balance };
+  });
+  res.json({ product, openingBalance, movements, closingBalance: balance });
+});
+
+router.get("/reports/low-stock", async (_req, res) => {
+  const rows = await prisma.$queryRaw<Array<{ productId:string; sku:string; name:string; category:string; quantity:number; reorderPoint:number }>>`
+    SELECT p.id as "productId",p.sku,p.name,c.name as category,
+    COALESCE(SUM(s.quantity),0)::int as quantity,p."reorderPoint"
+    FROM "Product" p JOIN "Category" c ON c.id=p."categoryId"
+    LEFT JOIN "Stock" s ON s."productId"=p.id
+    WHERE p.active=true AND p."deletedAt" IS NULL
+    GROUP BY p.id,c.name HAVING COALESCE(SUM(s.quantity),0)<=p."reorderPoint"
+    ORDER BY quantity ASC`;
+  res.json(rows);
+});
+
+router.get("/reports/dead-stock", async (req, res) => {
+  const days = Math.min(3650, Math.max(1, Number(req.query.days || 90)));
+  if (!Number.isInteger(days)) return res.status(400).json({ error: "Jumlah hari tidak valid." });
+  const cutoff = new Date(Date.now() - days * 86400000);
+  const products = await prisma.product.findMany({
+    where: { active: true, deletedAt: null, movements: { none: { createdAt: { gte: cutoff } } } },
+    include: { category: true, stocks: true }, take: 500, orderBy: { name: "asc" }
+  });
+  res.json(products.map(p => ({ id:p.id,sku:p.sku,name:p.name,category:p.category.name,quantity:p.stocks.reduce((n,s)=>n+s.quantity,0),inactiveDays:days })));
+});
+
+router.get("/reports/expiring", async (req, res) => {
+  const days = Math.min(365, Math.max(1, Number(req.query.days || 30)));
+  const until = new Date(Date.now() + days * 86400000);
+  const batches = await prisma.batch.findMany({ where: { expiresAt: { gte: new Date(), lte: until }, quantity: { gt: 0 } }, include: { product: true }, orderBy: { expiresAt: "asc" } });
+  res.json(batches);
+});
+
 router.get("/audit-logs", allow("SUPER_ADMIN", "WAREHOUSE_MANAGER", "AUDITOR"), async (_req, res) => {
   res.json(await prisma.auditLog.findMany({ include: { user: { select: { name: true, email: true } } }, orderBy: { createdAt: "desc" }, take: 200 }));
 });
