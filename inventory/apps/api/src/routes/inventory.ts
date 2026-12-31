@@ -88,7 +88,8 @@ router.post("/movements", canTransact, async (req, res) => {
       if (data.type === "OUT" && stock.quantity < data.quantity) throw new Error("Stok tidak mencukupi. Transaksi dibatalkan.");
       const nextQty = data.type === "IN" ? stock.quantity + data.quantity : stock.quantity - data.quantity;
       await tx.stock.update({ where: { id: stock.id }, data: { quantity: nextQty } });
-      const reference = `${data.type === "IN" ? "IN" : "OUT"}-${new Date().toISOString().slice(0,7).replace("-","")}-${Date.now().toString().slice(-6)}`;
+      const sequence = await tx.stockMovement.count({ where: { reference: { startsWith: `${data.type}-${new Date().toISOString().slice(0,7).replace("-","")}-` } } });
+      const reference = `${data.type}-${new Date().toISOString().slice(0,7).replace("-","")}-${String(sequence + 1).padStart(4,"0")}`;
       return tx.stockMovement.create({ data: {
         reference, type: data.type as MovementType, productId: data.productId, warehouseId: data.warehouseId,
         quantity: data.quantity, unitCost: data.unitCost == null ? undefined : new Prisma.Decimal(data.unitCost),
