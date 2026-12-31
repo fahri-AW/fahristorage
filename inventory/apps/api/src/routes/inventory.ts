@@ -96,6 +96,7 @@ router.post("/movements", canTransact, async (req, res) => {
         note: data.note, userId: req.user!.id
       }, include: { product: true, user: true } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    await prisma.auditLog.create({ data: { userId: req.user!.id, action: data.type, entity: "StockMovement", entityId: movement.id, afterData: { reference: movement.reference, productId: data.productId, warehouseId: data.warehouseId, quantity: data.quantity, type: data.type, note: data.note } } });
     res.status(201).json(movement);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Transaksi gagal." });
